@@ -27,6 +27,8 @@ export interface Task {
   completedAt: string | null;
   dueDate: string | null;
   checklist: ChecklistItem[];
+  /** Aangevinkte checklist-items verborgen houden op deze kaart. */
+  hideChecked?: boolean;
   comments: Comment[];
   weekOf: string;               // maandag van de week, ISO — voor archivering
   createdAt: string;

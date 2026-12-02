@@ -17,6 +17,7 @@ import { setLabelBundleCache, setQuickWinBundleCache } from '@/lib/db/bundleCach
 import { detachTask, parseLabelBundles, sameLabelBundles, spliceBundle, type LabelBundle } from '@/lib/labelBundle';
 import { forgetRitualSkip, recordRitualSkip, rememberRitualSkip } from '@/lib/ritualSkip';
 import { repairChecklist } from '@/lib/checklist';
+import { writeHideCheckedFallback } from '@/lib/hideChecked';
 import { compareDayTasks, isClosingRitual } from '@/lib/closing';
 import { reconcileSportSessions } from '@/stores/useSportStore';
 import { UNKNOWN_UPDATED_AT } from '@/lib/db/conflict';
@@ -232,6 +233,7 @@ export const useBoardStore = create<BoardState>()(
       },
 
       updateTask: (id, patch) => {
+        if (typeof patch.hideChecked === 'boolean') writeHideCheckedFallback(id, patch.hideChecked);
         const prev = get().tasks;
         const next = prev.map((t) => (t.id === id ? touch({ ...t, ...patch }) : t));
         set({ tasks: next });
@@ -277,10 +279,12 @@ export const useBoardStore = create<BoardState>()(
           rank: src.rank + RANK_STEP / 2,
           ritualKey: null,
           checklist: src.checklist.map((c) => ({ ...c, id: uid(), done: false })),
+          hideChecked: src.hideChecked === true,
           comments: [],
           createdAt: now,
           updatedAt: now,
         };
+        if (copy.hideChecked) writeHideCheckedFallback(copy.id, true);
         set({ tasks: [...prev, copy] });
         syncTasks([copy], prev, () => set({ tasks: prev }));
       },

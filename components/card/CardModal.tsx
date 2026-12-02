@@ -162,7 +162,9 @@ export function CardModal() {
                 <ChecklistEditor
                   taskId={t.id}
                   items={t.checklist}
+                  hideChecked={t.hideChecked === true}
                   onChange={(checklist) => updateTask(t.id, { checklist })}
+                  onHideCheckedChange={(hideChecked) => updateTask(t.id, { hideChecked })}
                 />
               </section>
 

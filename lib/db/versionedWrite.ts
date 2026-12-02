@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client';
+import { isMissingHideCheckedColumn } from '@/lib/db/taskWrite';
 import type { WriteResult } from '@/lib/db/rowQueue';
 
 type SyncTable =
@@ -33,6 +34,27 @@ function errorMessage(error: unknown): string {
  *   lokaal, afhankelijk van `ifMissing`.
  */
 export async function writeVersioned<T>(args: {
+  table: SyncTable;
+  key: 'id' | 'date';
+  id: string;
+  row: Record<string, unknown>;
+  baseUpdatedAt: string | null;
+  ifMissing: 'insert' | 'remove';
+  parse: (row: Record<string, unknown>) => T;
+}): Promise<WriteResult<T>> {
+  try {
+    return await writeVersionedOnce(args);
+  } catch (error) {
+    if (args.table !== 'tasks' || !isMissingHideCheckedColumn(error) || !('hide_checked' in args.row)) {
+      throw error;
+    }
+    const row = { ...args.row };
+    delete row.hide_checked;
+    return writeVersionedOnce({ ...args, row });
+  }
+}
+
+async function writeVersionedOnce<T>(args: {
   table: SyncTable;
   key: 'id' | 'date';
   id: string;
