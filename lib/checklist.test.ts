@@ -3,6 +3,7 @@ import {
   CHECKLIST_REPAIR_ATTEMPTS,
   checklistItemIsEditing,
   checklistRepairsPending,
+  isChecklistEnter,
   claimChecklistRepairs,
   repairChecklist,
   reorderChecklist,
@@ -147,5 +148,15 @@ describe('checklist zonder id', () => {
     expect(claimChecklistRepairs(new Set(), CHECKLIST_REPAIR_ATTEMPTS)).toEqual(['task-1']);
     expect(claimChecklistRepairs(new Set(), CHECKLIST_REPAIR_ATTEMPTS)).toEqual([]);
     expect(checklistRepairsPending().has('task-1')).toBe(false);
+  });
+});
+
+describe('enter op een checklistveld', () => {
+  it('herkent Enter en keyCode 13, en negeert een IME-toets', () => {
+    expect(isChecklistEnter({ key: 'Enter' })).toBe(true);
+    expect(isChecklistEnter({ key: 'Unidentified', keyCode: 13 })).toBe(true);
+    expect(isChecklistEnter({ key: 'Unidentified', keyCode: 229 })).toBe(false);
+    expect(isChecklistEnter({ key: 'Enter', isComposing: true })).toBe(false);
+    expect(isChecklistEnter({ key: 'a', keyCode: 65 })).toBe(false);
   });
 });

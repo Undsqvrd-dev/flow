@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -14,7 +14,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CheckSquare, Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
-import { checklistItemIsEditing, repairChecklist, reorderChecklist } from '@/lib/checklist';
+import { checklistItemIsEditing, isChecklistEnter, repairChecklist, reorderChecklist } from '@/lib/checklist';
 import type { ChecklistItem } from '@/lib/types';
 import { ProgressBar } from '@/components/ui/progress';
 import { SortableChecklistItem } from './SortableChecklistItem';
@@ -37,6 +37,7 @@ export function ChecklistEditor({
   const [draft, setDraft] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
+  const justAdded = useRef<string | null>(null);
   const hideDone = hideChecked;
   const repaired = useMemo(
     () => repairChecklist(items, { taskId, track: false }),
@@ -60,12 +61,28 @@ export function ChecklistEditor({
 
   function add() {
     const text = draft.trim();
-    if (!text) return;
+    if (!text || justAdded.current === text) return;
+    justAdded.current = text;
     onChange([
       ...checklist,
       { id: uid(), text, done: false, rank: nextRank(checklist.map((i) => i.rank)) },
     ]);
     setDraft('');
+  }
+
+  function onDraftKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (!isChecklistEnter({
+      key: event.key,
+      keyCode: event.keyCode,
+      isComposing: event.nativeEvent.isComposing,
+    })) return;
+    event.preventDefault();
+    add();
+  }
+
+  function onDraftSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    add();
   }
 
   function toggle(id: string) {
@@ -180,16 +197,30 @@ export function ChecklistEditor({
         </p>
       )}
 
-      <div className="mt-1.5 flex items-center gap-2">
+      <form className="mt-1.5 flex items-center gap-2" onSubmit={onDraftSubmit}>
         <Plus size={15} strokeWidth={1.75} className="shrink-0 text-muted-2" />
         <input
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && add()}
+          onChange={(e) => {
+            justAdded.current = null;
+            setDraft(e.target.value);
+          }}
+          onKeyDown={onDraftKeyDown}
+          enterKeyHint="done"
           placeholder="Stap toevoegen…"
-          className="h-8 flex-1 bg-transparent text-sm text-txt outline-none placeholder:text-muted-2"
+          aria-label="Stap toevoegen"
+          className="h-8 min-w-0 flex-1 bg-transparent text-base text-txt outline-none placeholder:text-muted-2 md:text-sm"
         />
-      </div>
+        <button
+          type="submit"
+          className={cn(
+            'inline-flex h-8 shrink-0 items-center rounded-[8px] bg-green px-2.5',
+            'text-[12px] font-semibold text-white md:hidden',
+          )}
+        >
+          Toevoegen
+        </button>
+      </form>
     </div>
   );
 }
