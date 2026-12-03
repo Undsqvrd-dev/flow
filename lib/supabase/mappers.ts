@@ -1,4 +1,5 @@
 import { repairChecklist } from '@/lib/checklist';
+import { readHideCheckedFallback } from '@/lib/hideChecked';
 import type {
   DayState,
   Focus,
@@ -31,6 +32,7 @@ export type TaskRow = {
   completed_at: string | null;
   due_date: string | null;
   checklist: Task['checklist'];
+  hide_checked?: boolean;
   comments: Task['comments'];
   from_previous_week: boolean;
   week_of: string;
@@ -118,6 +120,7 @@ export function taskFromRow(row: TaskRow): Task {
     completedAt: row.completed_at,
     dueDate: row.due_date,
     checklist: repairChecklist(row.checklist, { taskId: row.id, clearWhenHealthy: true }).items,
+    hideChecked: typeof row.hide_checked === 'boolean' ? row.hide_checked : readHideCheckedFallback(row.id),
     comments: row.comments ?? [],
     fromPreviousWeek: row.from_previous_week,
     weekOf: row.week_of,
@@ -144,6 +147,7 @@ export function taskToRow(task: Task): Omit<TaskRow, never> {
     completed_at: task.completedAt,
     due_date: task.dueDate,
     checklist: task.checklist,
+    hide_checked: task.hideChecked === true,
     comments: task.comments,
     from_previous_week: Boolean(task.fromPreviousWeek),
     week_of: task.weekOf,

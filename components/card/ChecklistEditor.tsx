@@ -24,16 +24,20 @@ import { nextRank, uid, cn } from '@/lib/utils';
 export function ChecklistEditor({
   taskId,
   items,
+  hideChecked = false,
   onChange,
+  onHideCheckedChange,
 }: {
   taskId: string;
   items: ChecklistItem[];
+  hideChecked?: boolean;
   onChange: (items: ChecklistItem[]) => void;
+  onHideCheckedChange: (hideChecked: boolean) => void;
 }) {
   const [draft, setDraft] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
-  const [hideDone, setHideDone] = useState(false);
+  const hideDone = hideChecked;
   const repaired = useMemo(
     () => repairChecklist(items, { taskId, track: false }),
     [items, taskId],
@@ -78,7 +82,7 @@ export function ChecklistEditor({
     if (checklist.length === 0) return;
     if (!window.confirm('Hele checklist verwijderen?')) return;
     onChange([]);
-    setHideDone(false);
+    onHideCheckedChange(false);
   }
 
   function commitEdit() {
@@ -108,7 +112,7 @@ export function ChecklistEditor({
           <div className="ml-auto flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setHideDone((v) => !v)}
+              onClick={() => onHideCheckedChange(!hideDone)}
               className={cn(
                 'inline-flex items-center gap-1 rounded-[8px] border border-line bg-surface-2 px-2 py-1',
                 'text-[11px] font-medium text-txt-2 transition-colors hover:border-line-2 cursor-pointer',
