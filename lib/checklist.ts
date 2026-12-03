@@ -150,6 +150,19 @@ export function repairTaskChecklists<T extends { id: string; checklist: Checklis
   return { tasks: changed ? next : (tasks as T[]), changed };
 }
 
+/**
+ * Return van een mobiel toetsenbord. keyCode 229 is een IME-compositie, geen Enter.
+ * iOS stuurt soms alleen keyCode 13, of helemaal geen keydown en dan een form-submit.
+ */
+export function isChecklistEnter(event: {
+  key: string;
+  keyCode?: number;
+  isComposing?: boolean;
+}): boolean {
+  if (event.isComposing || event.keyCode === 229) return false;
+  return event.key === 'Enter' || event.keyCode === 13;
+}
+
 /** Alleen een echte id telt. Een lege id mag niet élk item in bewerkmodus zetten. */
 export function checklistItemIsEditing(itemId: string | undefined, editingId: string | null): boolean {
   return typeof itemId === 'string' && itemId.length > 0 && editingId === itemId;
