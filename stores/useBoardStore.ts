@@ -14,7 +14,7 @@ import {
 import { nextRank, prevRank, rankBetween, RANK_STEP, uid } from '@/lib/utils';
 import { QUADRANT_ORDER, quadrant } from '@/lib/priority';
 import { setLabelBundleCache, setQuickWinBundleCache } from '@/lib/db/bundleCache';
-import { detachTask, parseLabelBundles, sameLabelBundles, spliceBundle, type LabelBundle } from '@/lib/labelBundle';
+import { detachTask, parseLabelBundles, releaseMismatchedLabel, sameLabelBundles, spliceBundle, type LabelBundle } from '@/lib/labelBundle';
 import { forgetRitualSkip, recordRitualSkip, rememberRitualSkip } from '@/lib/ritualSkip';
 import { repairChecklist } from '@/lib/checklist';
 import { writeHideCheckedFallback } from '@/lib/hideChecked';
@@ -235,10 +235,31 @@ export const useBoardStore = create<BoardState>()(
       updateTask: (id, patch) => {
         if (typeof patch.hideChecked === 'boolean') writeHideCheckedFallback(id, patch.hideChecked);
         const prev = get().tasks;
+        const prevBundles = get().labelBundles;
+        const current = prev.find((task) => task.id === id);
+        const nextBundles = current && patch.labels
+          ? releaseMismatchedLabel(prevBundles, id, patch.labels)
+          : prevBundles;
+        const bundlesChanged = nextBundles !== prevBundles;
         const next = prev.map((t) => (t.id === id ? touch({ ...t, ...patch }) : t));
-        set({ tasks: next });
+        set({
+          tasks: next,
+          ...(bundlesChanged ? { labelBundles: nextBundles } : {}),
+        });
+        if (bundlesChanged) setLabelBundleCache(nextBundles);
         const updated = next.find((t) => t.id === id);
-        if (updated) syncTasks([updated], prev, () => set({ tasks: prev }));
+        if (updated) {
+          syncTasks([updated], prev, () => {
+            set({ tasks: prev, ...(bundlesChanged ? { labelBundles: prevBundles } : {}) });
+            if (bundlesChanged) setLabelBundleCache(prevBundles);
+          });
+        }
+        if (bundlesChanged) {
+          syncSettingsData(useSettingsStore.getState().settings, get().quickWinBundles, () => {
+            set({ labelBundles: prevBundles });
+            setLabelBundleCache(prevBundles);
+          }, nextBundles);
+        }
       },
 
       removeTask: (id) => {

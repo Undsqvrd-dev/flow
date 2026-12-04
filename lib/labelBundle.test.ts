@@ -9,6 +9,7 @@ import {
   detachTask,
   joinBundle,
   planDrop,
+  releaseMismatchedLabel,
   ritualBundleId,
   sharedLabelId,
   tint,
@@ -110,6 +111,54 @@ describe('labelbundels', () => {
     expect(parseLabelBundleDragId(labelBundleDragId('b1'))).toBe('b1');
     expect(parseLabelBundleDragId(bundleDropId('b1'))).toBeNull();
     expect(bundleDropId('b1').startsWith('lbm:')).toBe(false);
+  });
+
+  it('haalt een kaart uit de bundel zodra dat label weg is', () => {
+    const facility = 'lbl-facility';
+    const other = 'lbl-anders';
+    const bundles = [{ id: 'ff', labelId: facility, taskIds: ['offerte', 'nabellen', 'mail'] }];
+
+    const switched = releaseMismatchedLabel(bundles, 'offerte', [other]);
+    expect(switched.find((bundle) => bundle.id === 'ff')?.taskIds).toEqual(['nabellen', 'mail']);
+
+    const cleared = releaseMismatchedLabel(bundles, 'offerte', []);
+    expect(cleared.find((bundle) => bundle.id === 'ff')?.taskIds).toEqual(['nabellen', 'mail']);
+
+    const kept = releaseMismatchedLabel(bundles, 'offerte', [facility, other]);
+    expect(kept).toBe(bundles);
+
+    const onlyOther = releaseMismatchedLabel(
+      [{ id: 'ff', labelId: facility, taskIds: ['offerte', 'nabellen'] }],
+      'offerte',
+      [other],
+    );
+    expect(onlyOther).toEqual([]);
+  });
+
+  it('laat een tweede bundel staan als dat label op de kaart blijft', () => {
+    const facility = 'lbl-facility';
+    const personal = 'lbl-persoonlijk';
+    const bundles = [
+      { id: 'ff', labelId: facility, taskIds: ['offerte', 'nabellen'] },
+      { id: 'p', labelId: personal, taskIds: ['offerte', 'sport'] },
+    ];
+    const next = releaseMismatchedLabel(bundles, 'offerte', [personal]);
+    expect(next.find((bundle) => bundle.id === 'ff')).toBeUndefined();
+    expect(next.find((bundle) => bundle.id === 'p')?.taskIds).toEqual(['offerte', 'sport']);
+  });
+
+  it('houdt een rituele bundel als markering als één kaart het label verliest', () => {
+    const bundles = [{
+      id: ritualBundleId('2026-11-09'),
+      labelId: persoonlijk,
+      taskIds: ['mediteren', 'sport'],
+    }];
+    const next = releaseMismatchedLabel(bundles, 'mediteren', []);
+    expect(next).toEqual([{
+      id: ritualBundleId('2026-11-09'),
+      labelId: persoonlijk,
+      taskIds: ['sport'],
+    }]);
   });
 
   it('maakt een doorzichtige tint van de labelkleur', () => {

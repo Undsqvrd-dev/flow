@@ -78,6 +78,23 @@ describe('moveLabelBundle', () => {
     );
   });
 
+  it('gaat uit de bundel als het bundel-label wordt vervangen', () => {
+    useBoardStore.getState().updateTask('mediteren', { labels: ['lbl-anders'] });
+    const state = useBoardStore.getState();
+    expect(state.tasks.find((item) => item.id === 'mediteren')?.labels).toEqual(['lbl-anders']);
+    expect(state.tasks.find((item) => item.id === 'mediteren')?.checklist.map((item) => item.id)).toEqual(['step-1']);
+    expect(state.labelBundles).toEqual([]);
+    expect(state.tasks.find((item) => item.id === 'sport')?.labels).toEqual(['lbl-persoonlijk']);
+  });
+
+  it('blijft in de bundel als het bundel-label blijft staan', () => {
+    const before = useBoardStore.getState().labelBundles;
+    useBoardStore.getState().updateTask('mediteren', { labels: ['lbl-persoonlijk', 'lbl-anders'] });
+    expect(useBoardStore.getState().labelBundles).toBe(before);
+    useBoardStore.getState().updateTask('mediteren', { title: 'Andere titel' });
+    expect(useBoardStore.getState().labelBundles).toBe(before);
+  });
+
   it('laat een bundel die al op die plek staat met rust', () => {
     useBoardStore.setState({
       tasks: [
