@@ -101,6 +101,27 @@ export function bundlePair(
   return next;
 }
 
+/**
+ * Haalt een kaart uit bundels waarvan het label niet meer op de kaart staat.
+ * Elke bundel hoort bij precies één label. Blijft dat label staan, dan blijft
+ * de kaart in de bundel, ook als er andere labels bijkomen of afgaan.
+ */
+export function releaseMismatchedLabel(
+  bundles: readonly LabelBundle[],
+  taskId: string,
+  labels: readonly string[],
+): LabelBundle[] {
+  const held = new Set(labels);
+  if (!bundles.some((bundle) => bundle.taskIds.includes(taskId) && !held.has(bundle.labelId))) {
+    return bundles as LabelBundle[];
+  }
+  return bundles.flatMap((bundle) => {
+    if (!bundle.taskIds.includes(taskId) || held.has(bundle.labelId)) return [bundle];
+    const taskIds = bundle.taskIds.filter((id) => id !== taskId);
+    return keepBundle({ ...bundle, taskIds }) ? [{ ...bundle, taskIds }] : [];
+  });
+}
+
 /** Haalt één kaart uit zijn groep. Een rituele groep blijft als markering staan. */
 export function detachTask(bundles: readonly LabelBundle[], taskId: string): LabelBundle[] {
   return bundles.flatMap((bundle) => {
