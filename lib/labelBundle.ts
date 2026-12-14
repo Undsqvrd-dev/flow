@@ -254,12 +254,16 @@ export function planDrop(
 ): DropPlan {
   if (activeId === overId) return { type: 'move', detach: false };
 
-  const droppedOnBundle = parseBundleDropId(overId);
+  const droppedOnBundle = parseBundleDropId(overId) ?? parseLabelBundleDragId(overId);
   const host = droppedOnBundle
     ? bundles.find((bundle) => bundle.id === droppedOnBundle)
     : hostBundle(bundles, tasks.find((task) => task.id === overId)?.id ?? '');
   if (host && host.taskIds.length >= 2 && !host.taskIds.includes(activeId)) {
     return { type: 'join', bundleId: host.id, labelId: host.labelId };
+  }
+  // De kop van de eigen bundel is één sleepvak. Loslaten daar haalt de kaart er niet uit.
+  if (droppedOnBundle && host?.taskIds.includes(activeId)) {
+    return { type: 'move', detach: false };
   }
 
   const over = tasks.find((task) => task.id === overId);

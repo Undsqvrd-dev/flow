@@ -1,11 +1,13 @@
-import { pointerWithin, rectIntersection, type CollisionDetection } from '@dnd-kit/core';
+import { rectIntersection, type CollisionDetection } from '@dnd-kit/core';
 import type { CalendarEvent } from '@/stores/useCalendarStore';
 import type { DayKey, Daypart, Task } from '@/lib/types';
 import { isBoardDayKey } from '@/lib/dates';
 import {
+  blocksForTasks,
   bundlePair,
   detachTask,
   joinBundle,
+  labelBundleDragId,
   parseBundleDropId,
   parseLabelBundleDragId,
   planDrop,
@@ -63,7 +65,7 @@ function memberId(
   tasks: Task[],
   activeId: string,
 ): string {
-  const bundleId = parseBundleDropId(overId);
+  const bundleId = parseBundleDropId(overId) ?? parseLabelBundleDragId(overId);
   const bundle = bundles.find((item) => item.id === bundleId);
   const member = tasks.find((task) => bundle?.taskIds.includes(task.id) && task.id !== activeId && !task.done);
   return member?.id ?? overId;
@@ -134,28 +136,76 @@ export function resolveLabelBundleDrop(
     dayKey: anchor.dayKey,
     daypart: isBoardDayKey(anchor.dayKey) ? null : anchor.daypart,
     weekOf: anchor.weekOf,
-    beforeId: anchor.id,
+    beforeId: bundleInsertBeforeId(bundleId, anchor.id, tasks, bundles),
     atStart: false,
   };
 }
 
 /**
- * Een labelblok is hoger dan één kaart. De standaard overlap-meting kiest dan
- * de hele kolom, ook als de aanwijzer op een kaart staat. Voor een blok telt
- * het kleinste doel onder de aanwijzer; losse kaarten blijven op overlap.
+ * Zelfde invoegplek als de sorteerlijst van een kaart.
+ * Omlaag: het vak komt áchter de kaart waar je op staat. Omhoog: ervóór.
+ * Een andere dag houdt de plek vóór die kaart, net als een losse taak.
+ */
+function bundleInsertBeforeId(
+  bundleId: string,
+  anchorId: string,
+  tasks: readonly Task[],
+  bundles: readonly LabelBundle[],
+): string | null {
+  const anchor = tasks.find((task) => task.id === anchorId);
+  if (!anchor) return anchorId;
+  const dayTasks = tasks
+    .filter((task) => !task.done && task.dayKey === anchor.dayKey && task.weekOf === anchor.weekOf)
+    .sort((a, b) => a.rank - b.rank);
+  const blocks = blocksForTasks(dayTasks, bundles);
+  const activeIndex = blocks.findIndex((block) => block.kind === 'bundle' && block.bundle.id === bundleId);
+  const overIndex = blocks.findIndex((block) =>
+    block.kind === 'task' ? block.task.id === anchor.id : block.tasks.some((task) => task.id === anchor.id),
+  );
+  if (activeIndex < 0 || overIndex < 0 || overIndex <= activeIndex) return anchor.id;
+  const next = blocks[overIndex + 1];
+  if (!next) return null;
+  return next.kind === 'task' ? next.task.id : next.tasks.find((task) => !task.done)?.id ?? anchor.id;
+}
+
+/**
+ * Tijdens het slepen van een bundel wijst een kaart ín een ander blok naar dat
+ * hele blok. Zo schuift de rij één vak op, net als bij een gewone kaart.
+ */
+export function bundleDragOverId(
+  overId: string,
+  activeBundleId: string,
+  bundles: readonly { id: string; taskIds: readonly string[] }[],
+): string {
+  if (
+    parseLabelBundleDragId(overId) ||
+    parseBundleDropId(overId) ||
+    parseSectionId(overId) ||
+    parseQuickWinDragId(overId)
+  ) {
+    return overId;
+  }
+  const host = bundles.find(
+    (bundle) => bundle.id !== activeBundleId && bundle.taskIds.includes(overId) && bundle.taskIds.length >= 2,
+  );
+  if (host) return labelBundleDragId(host.id);
+  const own = bundles.find((bundle) => bundle.id === activeBundleId && bundle.taskIds.includes(overId));
+  if (own) return labelBundleDragId(activeBundleId);
+  return overId;
+}
+
+/**
+ * Zelfde overlap als een gewone kaart. Een treffer op een kaart ín een ander
+ * blok telt als dat hele blok, zodat de rij één vak opschuift.
  */
 export const boardCollision: CollisionDetection = (args) => {
-  if (parseLabelBundleDragId(String(args.active.id))) {
-    const hits = pointerWithin(args);
-    if (hits.length > 0) {
-      const areaOf = (id: string | number) => {
-        const rect = args.droppableRects.get(id);
-        return rect ? rect.width * rect.height : Number.POSITIVE_INFINITY;
-      };
-      return [...hits].sort((a, b) => areaOf(a.id) - areaOf(b.id));
-    }
-  }
-  return rectIntersection(args);
+  const hits = rectIntersection(args);
+  const activeBundleId = parseLabelBundleDragId(String(args.active.id));
+  if (!activeBundleId || hits.length === 0) return hits;
+  const mapped = bundleDragOverId(String(hits[0].id), activeBundleId, useBoardStore.getState().labelBundles);
+  if (mapped === String(hits[0].id)) return hits;
+  const preferred = hits.find((hit) => String(hit.id) === mapped);
+  return preferred ? [preferred, ...hits.filter((hit) => hit !== preferred)] : [{ id: mapped }, ...hits];
 };
 
 export function dragOverlay(
@@ -187,9 +237,11 @@ export function dragOverlay(
 }
 
 export function finishBoardDrop(activeId: string, overId: string, tasks: Task[], drag: ActiveDrag | null): void {
-  if (tryCalendarReorder(activeId, overId, tasks)) return;
   const store = useBoardStore.getState();
   const draggedBundle = parseLabelBundleDragId(activeId);
+  const overBundle = parseBundleDropId(overId) ?? parseLabelBundleDragId(overId);
+  const calendarOver = !draggedBundle && overBundle ? memberId(store.labelBundles, overId, tasks, activeId) : overId;
+  if (tryCalendarReorder(activeId, calendarOver, tasks)) return;
   if (draggedBundle) {
     const drop = resolveLabelBundleDrop(draggedBundle, overId, tasks, store.labelBundles);
     if (drop.type === 'done') store.completeLabelBundle(draggedBundle);
@@ -221,7 +273,7 @@ export function finishBoardDrop(activeId: string, overId: string, tasks: Task[],
     store.setLabelBundles(detachTask(store.labelBundles, task.id));
   }
 
-  const landingId = parseBundleDropId(overId) ? memberId(store.labelBundles, overId, tasks, task.id) : overId;
+  const landingId = overBundle ? memberId(store.labelBundles, overId, tasks, task.id) : overId;
   const target = targetOf(landingId, tasks);
   if (!target) return;
   if (target.dayKey === 'gedaan') {

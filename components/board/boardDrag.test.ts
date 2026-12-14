@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '@/lib/types';
-import { resolveLabelBundleDrop } from './boardDrag';
+import { bundleDragOverId, resolveLabelBundleDrop } from './boardDrag';
 import { sectionId } from '@/lib/sectionDrop';
 
 function task(partial: Partial<Task> & Pick<Task, 'id'>): Task {
@@ -43,12 +43,21 @@ describe('resolveLabelBundleDrop', () => {
     expect(resolveLabelBundleDrop('b1', 'sport', tasks, bundles).type).toBe('skip');
   });
 
-  it('zet het blok vóór een andere kaart, of achteraan een andere dag', () => {
+  it('zet het blok achter een kaart eronder en vóór een kaart erboven', () => {
     expect(resolveLabelBundleDrop('b1', 'mail', tasks, bundles)).toMatchObject({
       type: 'place',
       dayKey: 'ma',
-      beforeId: 'mail',
+      beforeId: null,
       atStart: false,
+    });
+    const above = [
+      task({ id: 'mail', rank: 500, labels: [] }),
+      task({ id: 'mediteren', rank: 1000 }),
+      task({ id: 'sport', rank: 3000 }),
+    ];
+    expect(resolveLabelBundleDrop('b1', 'mail', above, bundles)).toMatchObject({
+      type: 'place',
+      beforeId: 'mail',
     });
     expect(resolveLabelBundleDrop('b1', sectionId('di', null, '2026-10-19'), tasks, bundles)).toMatchObject({
       type: 'place',
@@ -59,7 +68,7 @@ describe('resolveLabelBundleDrop', () => {
     });
   });
 
-  it('landt vóór het eerste lid van een andere bundel', () => {
+  it('zet het blok achter een lager blok en vóór een hoger blok', () => {
     const extra = [
       ...tasks,
       task({ id: 'bel', rank: 4000, labels: ['lbl-werk'] }),
@@ -71,12 +80,39 @@ describe('resolveLabelBundleDrop', () => {
     ];
     expect(resolveLabelBundleDrop('b1', 'mail2', extra, groups)).toMatchObject({
       type: 'place',
-      beforeId: 'bel',
+      beforeId: null,
     });
     expect(resolveLabelBundleDrop('b1', 'lb:b2', extra, groups)).toMatchObject({
       type: 'place',
+      beforeId: null,
+    });
+    expect(resolveLabelBundleDrop('b1', 'lbm:b2', extra, groups)).toMatchObject({
+      type: 'place',
+      beforeId: null,
+    });
+    const flipped = [
+      task({ id: 'bel', rank: 1000, labels: ['lbl-werk'] }),
+      task({ id: 'mail2', rank: 2000, labels: ['lbl-werk'] }),
+      task({ id: 'mediteren', rank: 3000 }),
+      task({ id: 'sport', rank: 4000 }),
+    ];
+    expect(resolveLabelBundleDrop('b1', 'mail2', flipped, groups)).toMatchObject({
+      type: 'place',
       beforeId: 'bel',
     });
+  });
+
+  it('laat een kaart in een ander blok als één vak tellen', () => {
+    const groups = [
+      ...bundles,
+      { id: 'b2', labelId: 'lbl-werk', taskIds: ['bel', 'mail'] },
+    ];
+    expect(bundleDragOverId('bel', 'b1', groups)).toBe('lbm:b2');
+    expect(bundleDragOverId('sport', 'b1', groups)).toBe('lbm:b1');
+    expect(bundleDragOverId('los', 'b1', groups)).toBe('los');
+    expect(bundleDragOverId('lbm:b2', 'b1', groups)).toBe('lbm:b2');
+    expect(bundleDragOverId('lb:b2', 'b1', groups)).toBe('lb:b2');
+    expect(bundleDragOverId(sectionId('di', null, '2026-10-19'), 'b1', groups)).toBe(sectionId('di', null, '2026-10-19'));
   });
 
   it('vinkt het blok af als het op Gedaan valt', () => {

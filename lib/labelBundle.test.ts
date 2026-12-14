@@ -83,6 +83,22 @@ describe('labelbundels', () => {
       bundleId: 'b1',
       labelId: persoonlijk,
     });
+    expect(planDrop('mail', [], labelBundleDragId('b1'), [], bundles)).toEqual({
+      type: 'join',
+      bundleId: 'b1',
+      labelId: persoonlijk,
+    });
+    expect(planDrop('sport', [persoonlijk], labelBundleDragId('b1'), [{ id: 'sport', labels: [persoonlijk] }], bundles)).toEqual({
+      type: 'move',
+      detach: false,
+    });
+    expect(planDrop('mail', [], labelBundleDragId(ritualBundleId('2026-10-19')), [], [
+      { id: ritualBundleId('2026-10-19'), labelId: persoonlijk, taskIds: ['mediteren', 'sport'] },
+    ])).toEqual({
+      type: 'join',
+      bundleId: ritualBundleId('2026-10-19'),
+      labelId: persoonlijk,
+    });
     const joined = joinBundle(bundles, 'b1', 'mail');
     expect(joined.find((bundle) => bundle.id === 'b1')?.taskIds).toEqual(['mediteren', 'sport', 'mail']);
   });

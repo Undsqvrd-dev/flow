@@ -162,18 +162,16 @@ export function Board() {
               <TaskCard task={activeDrag.task} sortable={false} />
             </div>
           ) : activeDrag?.type === 'label-bundle' ? (
-            <div className="w-[248px]">
+            <div className={cn('rotate-2 opacity-95', focusMode ? 'w-[min(520px,100%)] max-w-[90vw]' : 'w-[248px]')}>
               <LabelBundleFrame
                 bundle={activeDrag.bundle}
                 tasks={activeDrag.tasks}
                 label={labelById(labelDefs, activeDrag.bundle.labelId)}
-                open
+                open={false}
                 overlay
                 onToggle={() => {}}
               >
-                {activeDrag.tasks.map((task) => (
-                  <TaskCard key={task.id} task={task} sortable={false} />
-                ))}
+                {null}
               </LabelBundleFrame>
             </div>
           ) : activeDrag?.type === 'quickwin' ? (

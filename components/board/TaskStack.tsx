@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useDndContext } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import type { DayKey, Daypart, Task } from '@/lib/types';
-import { blocksForTasks, sharedLabelId } from '@/lib/labelBundle';
+import { blocksForTasks, labelBundleDragId, sharedLabelId } from '@/lib/labelBundle';
 import { useBoardStore } from '@/stores/useBoardStore';
 import { useSettingsStore, labelById } from '@/stores/useSettingsStore';
 import { CalendarEventCard } from './CalendarDayEvents';
@@ -84,6 +84,12 @@ function TaskRow({
   );
 }
 
+function sortableIdForBlock(
+  block: { kind: 'task'; task: { id: string } } | { kind: 'bundle'; bundle: { id: string } },
+): string {
+  return block.kind === 'task' ? block.task.id : labelBundleDragId(block.bundle.id);
+}
+
 /** Gewone kaarten, met een inklapbaar kleurblok om een labelgroep. */
 export function TaskStack({
   tasks,
@@ -147,7 +153,9 @@ export function TaskStack({
                   setClosed((current) => ({ ...current, [block.bundle.id]: !current[block.bundle.id] }))
                 }
               >
-                {block.tasks.map((task) => row(task, block.bundle))}
+                <SortableContext items={block.tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
+                  {block.tasks.map((task) => row(task, block.bundle))}
+                </SortableContext>
               </LabelBundleFrame>
             );
           })
@@ -155,8 +163,9 @@ export function TaskStack({
   );
 
   if (events.length === 0) {
+    const sortableIds = dayKey === 'gedaan' ? tasks.map((task) => task.id) : blocks.map(sortableIdForBlock);
     return (
-      <SortableContext items={visual.map((task) => task.id)} strategy={verticalListSortingStrategy}>
+      <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
         {blockList(tasks)}
       </SortableContext>
     );
@@ -173,7 +182,11 @@ export function TaskStack({
     if (last?.tasks) last.tasks.push(card.task);
     else groups.push({ key: card.id, tasks: [card.task] });
   }
-  const sortableIds = cards.map((card) => card.id);
+  const sortableIds = groups.flatMap((group) => {
+    if (group.event) return [group.key];
+    const slice = group.tasks ?? [];
+    return dayKey === 'gedaan' ? slice.map((task) => task.id) : blocksForTasks(slice, bundles).map(sortableIdForBlock);
+  });
 
   return (
     <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>

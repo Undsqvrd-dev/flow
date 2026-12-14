@@ -1,6 +1,8 @@
 'use client';
 
-import { useDraggable, useDndContext, useDroppable } from '@dnd-kit/core';
+import { useDndContext } from '@dnd-kit/core';
+import { useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { ChevronDown, GripVertical } from 'lucide-react';
 import { useRef, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import type { LabelDef, Task } from '@/lib/types';
@@ -15,7 +17,7 @@ function frameStyle(color: string | undefined): CSSProperties | undefined {
   };
 }
 
-/** Kleurblok om een labelgroep, met een kop om in en uit te klappen. */
+/** Kleurblok om een labelgroep. Tijdens het slepen één compact vak, zoals een kaart. */
 export function LabelBundleFrame({
   bundle,
   tasks,
@@ -36,21 +38,29 @@ export function LabelBundleFrame({
 }) {
   const name = label?.name ?? 'Bundel';
   const done = tasks.filter((task) => task.done).length;
-  const dropId = bundleDropId(bundle.id);
-  const { setNodeRef } = useDroppable({ id: dropId, disabled: overlay });
-  const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
-    id: labelBundleDragId(bundle.id),
-    disabled: overlay,
+  const dragId = labelBundleDragId(bundle.id);
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: overlay ? `${dragId}:preview` : dragId,
+    disabled: overlay ? { draggable: true, droppable: true } : false,
   });
   const { active, over } = useDndContext();
   const activeId = active ? String(active.id) : '';
   const overId = over ? String(over.id) : '';
   const hot =
     activeId.length > 0 &&
-    activeId !== labelBundleDragId(bundle.id) &&
+    activeId !== dragId &&
     !bundle.taskIds.includes(activeId) &&
-    (overId === dropId || tasks.some((task) => task.id === overId));
+    (overId === dragId || overId === bundleDropId(bundle.id) || tasks.some((task) => task.id === overId));
   const press = useRef<{ x: number; y: number } | null>(null);
+  const expanded = open && !isDragging;
 
   function onPointerDown(event: PointerEvent<HTMLButtonElement>) {
     press.current = { x: event.clientX, y: event.clientY };
@@ -69,20 +79,22 @@ export function LabelBundleFrame({
       ref={overlay ? undefined : setNodeRef}
       className={cn(
         'flex flex-col gap-1.5 rounded-card border border-green-200 bg-green-50 p-1.5 dark:border-green-700/50',
-        isDragging && 'opacity-40',
-        overlay && 'rotate-2 shadow-soft-lg',
+        isDragging && 'min-h-[76px] opacity-40',
+        overlay && 'min-h-[76px] shadow-soft-lg',
       )}
-      style={{
+      style={overlay ? frameStyle(label?.color) : {
         ...frameStyle(label?.color),
+        transform: CSS.Transform.toString(transform),
+        transition,
         ...(hot && label?.color ? { outline: `2px solid ${label.color}`, outlineOffset: 2 } : {}),
       }}
       aria-label={label ? `Gebundeld op ${name}` : 'Gebundelde taken'}
     >
       <button
         type="button"
-        ref={overlay ? undefined : setDragRef}
-        aria-expanded={open}
-        aria-label={open ? `${name} inklappen` : `${name} uitklappen`}
+        ref={overlay ? undefined : setActivatorNodeRef}
+        aria-expanded={expanded}
+        aria-label={expanded ? `${name} inklappen` : `${name} uitklappen`}
         title="Versleep de bundel"
         className="flex w-full items-center gap-1.5 rounded-[8px] px-1 py-0.5 text-left cursor-grab touch-none active:cursor-grabbing"
         {...(overlay ? {} : attributes)}
@@ -94,7 +106,7 @@ export function LabelBundleFrame({
         <ChevronDown
           size={14}
           strokeWidth={2}
-          className={cn('shrink-0 text-muted transition-transform duration-150', !open && '-rotate-90')}
+          className={cn('shrink-0 text-muted transition-transform duration-150', !expanded && '-rotate-90')}
         />
         {label && (
           <span className="h-2 w-2 shrink-0 rounded-pill" style={{ backgroundColor: label.color }} />
@@ -104,7 +116,7 @@ export function LabelBundleFrame({
           {done}/{tasks.length}
         </span>
       </button>
-      {open && <div className="flex flex-col gap-1.5">{children}</div>}
+      {expanded && <div className="flex flex-col gap-1.5">{children}</div>}
     </div>
   );
 }
